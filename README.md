@@ -59,3 +59,16 @@ http://localhost:8788/admin/ を開き、`addhard-local` でログインしま�
 ## 今後の拡張
 
 メンバープロフィールの編集や、大量の画像を扱うための専用ストレージに拡張できます。予約公開は別WorkerのCronと公開ジョブテーブルを追加し、入力日時をAsia/Tokyoで解釈してUTCで保存する予定です。実行中ロックと公開SHAによる重複防止を共通の公開処理へ組み込んでください。
+
+## NOTE preview and release checklist
+
+The website uses the Cloudflare Pages Function bindings below. Merely enabling R2 on the account does not bind it to Pages.
+
+- In Workers & Pages > addhard-official > Settings > Bindings, select **Preview** before making changes. Bind a separate preview D1 database as `DB` and initialize it once using `schema.sql`. Never run the schema against production just to test.
+- Add an **R2 bucket** binding named exactly `NOTE_MEDIA`. Choose a separate **Standard** storage bucket for preview. Keep the bucket private: no public development URL and no public custom domain. Media must go through the NOTE Function, which checks article publication before serving bytes.
+- Set Preview-only `ADMIN_PASSWORD` and `SESSION_SECRET` secrets. Do not copy production values or add `GITHUB_TOKEN` to Preview. Keep preview access private if possible; use only test data.
+- Deploy the candidate to Preview, not the production branch. Loading R2 and D1 bindings requires a new deployment. Build command: `node scripts/build.mjs`; output: `dist`.
+- From Preview Admin, open NOTE Studio. Save an article with a test MP4 larger than 8 MiB as private. In a separate guest session confirm the article and media are unavailable. Publish in Preview and verify the article, video playback and seeking, then unpublish and confirm the article and its media are unavailable again. Verify the guest cannot open NOTE Studio directly.
+- The NOTE Studio works against the shared D1/R2 storage on HTTPS. The existing Node localhost launcher instead uses browser storage; drafts made there do not automatically migrate.
+- Only after preview validation and explicit production approval: bind the private production R2 bucket as `NOTE_MEDIA`, retain the existing production `DB` binding, and deploy. NOTE article visibility is controlled in Studio without pushing Git. Do not run the mock upload test against production.
+- NOTE limits accepted video files to 500 MB, images to 10 MB, and recorded uploads to 8 GB total. This is an application limit, not a billing cap; other R2 resources and operations also count toward the account's usage. See [R2 pricing](https://developers.cloudflare.com/r2/pricing/).

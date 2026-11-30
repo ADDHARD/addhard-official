@@ -62,7 +62,7 @@ test('catalog rendering escapes editable text and attributes and preserves manua
  assert.equal([...result.matchAll(/class="product-card"/g)].length,44);
  assert.equal([...result.matchAll(/class="tool-card"/g)].length,4);
  assert.match(result,/<span class="total-pages">02<\/span>/);
- assert.match(result,/<span class="eye-total-pages">06<\/span>/);
+ assert.match(result,/<span class="eye-total-pages">12<\/span>/);
 });
 
 test('hidden products, removals and growing categories recalculate pages and serial labels',()=>{

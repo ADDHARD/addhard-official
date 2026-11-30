@@ -296,3 +296,27 @@ footer p { margin: 0; }
   .navigation { gap: 2px; padding: 62px 12px 10px; font-size: 18px; }
   .navigation a { min-height: 30px; }
 }
+
+/* 04 NOTE: editorial entry point from the main site. */
+.note-section { background: var(--cream); padding-block: clamp(58px, 7vw, 100px); align-items: center; }
+.note-section .section-label { color: #725000; }
+.note-section .section-heading h2 { line-height: .88; }
+.note-section-card {
+  color: var(--cream); border-left: 4px solid var(--gold);
+  background: linear-gradient(90deg,rgba(12,16,9,.97),rgba(12,16,9,.90) 52%,rgba(12,16,9,.46)), var(--ink) url("../IMG/ADD-banner.webp") center right / cover no-repeat;
+}
+.note-section-content { padding: clamp(26px, 4.2vw, 61px); max-width: 680px; }
+.note-section-kicker { color: var(--gold); margin: 0 0 14px; font-size: 11px; letter-spacing: .15em; font-weight: 700; }
+.note-section-content h3 { margin: 0; font-size: clamp(24px, 3vw, 43px); line-height: 1.2; letter-spacing: -.045em; }
+.note-section-content h3 + p { color: #f7f2e7; margin: 16px 0 25px; max-width: 37em; font-size: 15px; line-height: 1.9; }
+.note-section-link { display: inline-flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 44px; padding: 9px 16px; color: var(--ink); background: var(--gold); font-weight: 700; font-size: 14px; }
+.note-section-link:hover { background: var(--cream); }
+.note-section-link:focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; }
+@media (max-width: 760px) {
+  .eye-page { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .eye-page .product-meta h3 { font-size: clamp(12px, 2.7vw, 16px); overflow-wrap: anywhere; }
+  .eye-page .product-meta span { letter-spacing: .03em; }
+  .eye-page .product-meta i { display: none; }
+  .note-section { gap: 24px; }
+  .note-section-card { background-position: center, 68% center; }
+}

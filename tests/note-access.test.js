@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {handleApi} from '../lib/api.js';
+const env={ADMIN_PASSWORD:'test-password-not-for-deployment',SESSION_SECRET:'unit-test-only-secret-long-enough-123456'};
+const store={attempt:async()=>true};
+const base='http://127.0.0.1:8788';
+const req=(path,opts={})=>handleApi(new Request(base+path,opts),env,store,{});
+test('NOTE Studio does not ship in public assets or in the public reader router',async()=>{
+ const reader=await readFile(new URL('../ADDHARD/note/index.html',import.meta.url),'utf8');
+ assert.doesNotMatch(reader,/執筆スタジオ|#studio|function studio\(|function saveRow\(|#preview/);
+ assert.match(reader,/function reader\(/);
+ const admin=await readFile(new URL('../admin/index.html',import.meta.url),'utf8');
+ assert.match(admin,/<section id="workspace" hidden>[\s\S]*href="\/api\/note\/studio"/);
+});
+test('direct studio access redirects guests and only serves an authenticated session',async()=>{
+ const guest=await req('/api/note/studio');
+ assert.equal(guest.status,303);assert.equal(guest.headers.get('Location'),'/admin/');assert.equal(await guest.text(),'');
+ assert.equal((await req('/api/note/session')).status,401);
+ const login=await req('/api/login',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:JSON.stringify({password:env.ADMIN_PASSWORD})});
+ assert.equal(login.status,200);
+ const cookie=login.headers.get('set-cookie').split(';')[0];
+ const ok=await req('/api/note/studio',{headers:{cookie}});
+ assert.equal(ok.status,200);assert.match(ok.headers.get('cache-control'),/no-store/);
+ const nonce=ok.headers.get('content-security-policy').match(/script-src 'nonce-([a-f0-9]{32})'/)[1];
+ const page=await ok.text();
+ assert.ok(page.includes('執筆スタジオ'));assert.ok(page.includes('<script nonce="'+nonce+'">'));assert.ok(!page.includes('__CSP_NONCE__'));
+ assert.equal((await req('/api/note/session',{headers:{cookie}})).status,200);
+ assert.equal((await req('/api/note/studio',{headers:{cookie:cookie+'0'}})).status,303);
+ const out=await req('/api/logout',{method:'POST',headers:{origin:base,cookie}});
+ assert.match(out.headers.get('Set-Cookie'),/Max-Age=0/);
+});
