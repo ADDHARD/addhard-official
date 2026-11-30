@@ -1,5 +1,6 @@
 // Shared by the reader, authenticated preview, and article validation.
 export function articleFormat(){
+ const categories=Object.freeze(['導入ガイド','改変のコツ','制作ノート','商品レビュー','Unity','Blender','その他']);
  const idPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
  const isId=id=>typeof id==='string'&&idPattern.test(id);
  const isHeading=b=>b.type==='h2'||b.type==='h3';
@@ -158,5 +159,5 @@ export function articleFormat(){
   const next=link.getAttribute('href');
   if(location.hash!==next)history.pushState(null,'',next);
  }
- return {isId,isHeading,validMarks,validColors,isColor,colorRange,remapColors,paint,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
+ return {categories,isId,isHeading,validMarks,validColors,isColor,colorRange,remapColors,paint,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
 }

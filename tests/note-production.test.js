@@ -93,3 +93,19 @@ test('TOC and inline format persist in drafts and live snapshots',async()=>{
  const invalid={...a,blocks:[{...p,marks:[[0,9,3]]}]};
  assert.equal((await c.admin(route,'PUT',{action:'save',draft:invalid,revision:2})).status,400);
 });
+
+test('all seven NOTE categories can be saved and published without changing legacy category names',async()=>{
+ const c=await client(testEnvironment());
+ const expected=['導入ガイド','改変のコツ','制作ノート','商品レビュー','Unity','Blender','その他'];
+ for(const cat of expected){
+  const id=crypto.randomUUID(), a={...draft(id,[text()]),cat};
+  for(const [action,revision] of [['private',0],['publish',1]]){
+   const r=await c.admin('articles/'+id,'PUT',{action,draft:a,revision});
+   assert.equal(r.status,200);
+   assert.equal((await r.json()).row.draft.cat,cat);
+  }
+ }
+ const response=await c.guest('/api/note/public');
+ const feed=await response.json();
+ assert.deepEqual(feed.articles.map(a=>a.cat).sort(),expected.sort());
+});
