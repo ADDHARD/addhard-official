@@ -35,3 +35,14 @@ test('authenticated studio embeds a valid script containing the shared formatter
  assert.doesNotThrow(()=>new Function(body));
  assert.ok(!body.includes('__NOTE_FORMAT_FACTORY__'));
 });
+
+test('text colors combine with emphasis, survive edits, and can be removed by selection',()=>{
+ const text='abcdef';
+ const colors=fmt.colorRange([[0,6,'#009900']],6,1,4,'#FF0000');
+ assert.deepEqual(colors,[[0,1,'#009900'],[1,4,'#ff0000'],[4,6,'#009900']]);
+ assert.equal(fmt.rich({text,colors,marks:[[1,4,3]]}),'<span data-note-color="#009900">a</span><strong><u><span data-note-color="#ff0000">bcd</span></u></strong><span data-note-color="#009900">ef</span>');
+ assert.deepEqual(fmt.colorRange(colors,6,2,5,''),[[0,1,'#009900'],[1,2,'#ff0000'],[5,6,'#009900']]);
+ assert.deepEqual(fmt.remapColors(colors,text,'abXcdef',[2,2]),[[0,1,'#009900'],[1,5,'#ff0000'],[5,7,'#009900']]);
+ assert.equal(fmt.rich({text,colors:[[0,1,'not-a-color']]}),text);
+ assert.ok(!fmt.validColors([[2,5,'#000000'],[4,6,'#ffffff']],6));
+});

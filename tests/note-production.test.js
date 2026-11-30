@@ -76,7 +76,7 @@ test('TOC and inline format persist in drafts and live snapshots',async()=>{
  const c=await client(testEnvironment()), id=crypto.randomUUID();
  const h={id:crypto.randomUUID(),type:'h2',text:'見出し'};
  const sub={id:crypto.randomUUID(),type:'h3',text:'小見出し'};
- const p={...text(),text:'太字と下線',marks:[[0,2,1],[3,5,2]]};
+ const p={...text(),text:'太字と下線',marks:[[0,2,1],[3,5,2]],colors:[[0,2,'#CC0011']]};
  const toc={id:crypto.randomUUID(),type:'toc',targets:[sub.id,h.id,h.id,p.id,crypto.randomUUID()]};
  const a=draft(id,[toc,h,sub,p]);
  const route='articles/'+id;
@@ -85,6 +85,7 @@ test('TOC and inline format persist in drafts and live snapshots',async()=>{
  const row=(await res.json()).row;
  assert.deepEqual(row.draft.blocks[0].targets,[h.id,sub.id]);
  assert.deepEqual(row.draft.blocks[3].marks,p.marks);
+ assert.deepEqual(row.draft.blocks[3].colors,[[0,2,'#cc0011']]);
  assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles,[]);
  res=await c.admin(route,'PUT',{action:'publish',draft:row.draft,revision:1});
  assert.equal(res.status,200);

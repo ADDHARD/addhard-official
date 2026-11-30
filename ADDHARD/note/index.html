@@ -201,6 +201,7 @@ function render(){
  const match=location.hash.match(/^#article\/([\w-]+)(?:\/(heading-[a-f0-9-]{36}))?$/);
  const selected=match?published().find(a=>a.id===match[1]):null;
  main.innerHTML=match?reader(selected):home();
+ fmt.paint(main);
  renderedArticle=selected?.id??null;
  document.title=(selected?.title||'記事一覧')+'｜ADDHARD NOTE';
  for(const el of main.querySelectorAll('[data-media]'))if(remoteNotes){el.src=noteMediaUrl(el.dataset.media)}else readMedia(el.dataset.media).then(blob=>{

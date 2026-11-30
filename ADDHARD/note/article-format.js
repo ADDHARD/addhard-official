@@ -6,17 +6,20 @@ export function articleFormat(){
  const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
  const safeUrl=v=>{try{const u=new URL(v);return ['https:','http:'].includes(u.protocol)?u.href:''}catch{return ''}};
  // UTF-16 offsets match textarea selectionStart/End. Bit 1 is bold, bit 2 is underline.
- function validMarks(marks,length){
+ const isColor=v=>typeof v==='string'&&/^#[a-fA-F0-9]{6}$/.test(v);
+ function validRuns(marks,length,value){
   if(!Array.isArray(marks)||marks.length>length)return false;
   let last=0;
   for(const run of marks){
    if(!Array.isArray(run)||run.length!==3)return false;
    const [s,e,mask]=run;
-   if(!Number.isInteger(s)||!Number.isInteger(e)||s<last||e<=s||e>length||![1,2,3].includes(mask))return false;
+   if(!Number.isInteger(s)||!Number.isInteger(e)||s<last||e<=s||e>length||!value(mask))return false;
    last=e;
   }
   return true;
  }
+ const validMarks=(m,l)=>validRuns(m,l,n=>[1,2,3].includes(n));
+ const validColors=(c,l)=>validRuns(c,l,isColor);
  function masks(marks,length){
   const result=new Uint8Array(length);
   if(validMarks(marks,length))for(const [s,e,mask] of marks)result.fill(mask,s,e);
@@ -37,8 +40,7 @@ export function articleFormat(){
   for(let i=s;i<e;i++)flags[i]=remove?flags[i]&~bit:flags[i]|bit;
   return runs(flags);
  }
- function changeText(marks,before,after,selection){
-  if(!marks?.length||before===after)return marks||[];
+ function editBounds(before,after,selection){
   let s=0,end=before.length,stop=after.length;
   const newEnd=selection&&after.length-(before.length-selection[1]);
   if(selection&&newEnd>=selection[0]&&before.slice(0,selection[0])===after.slice(0,selection[0])&&before.slice(selection[1])===after.slice(newEnd)){
@@ -47,27 +49,62 @@ export function articleFormat(){
    while(s<end&&s<stop&&before[s]===after[s])s++;
    while(end>s&&stop>s&&before[end-1]===after[stop-1]){end--;stop--}
   }
+  return [s,end,stop];
+ }
+ function changeText(marks,before,after,selection){
+  if(!marks?.length||before===after)return marks||[];
+  const [s,end,stop]=editBounds(before,after,selection);
   const prev=masks(marks,before.length), next=new Uint8Array(after.length);
   next.set(prev.subarray(0,s));next.set(prev.subarray(end),stop);
   // Insertions inside a formatted span inherit only styles present on both sides.
   if(stop>s){let inherited=s===end?(prev[s-1]||0)&(prev[s]||0):(prev[s]||0);for(let i=s+1;i<end;i++)inherited&=prev[i];next.fill(inherited,s,stop)}
   return runs(next);
  }
+ function colorArray(colors,length){
+  const result=Array(length).fill('');
+  if(validColors(colors,length))for(const [s,e,c] of colors)result.fill(c.toLowerCase(),s,e);
+  return result;
+ }
+ function colorRange(colors,length,s,e,color){
+  return runs(colorArray(colors,length).fill(isColor(color)?color.toLowerCase():'',s,e));
+ }
+ function remapColors(colors,before,after,selection){
+  if(!colors?.length||before===after)return colors||[];
+  const prev=colorArray(colors,before.length), [s,end,stop]=editBounds(before,after,selection);
+  let fill=prev[s]||'';
+  if(s===end&&prev[s-1]!==fill)fill='';
+  for(let i=s+1;i<end&&fill;i++)if(prev[i]!==fill)fill='';
+  return runs([...prev.slice(0,s),...Array(stop-s).fill(fill),...prev.slice(end)]);
+ }
+ function paint(root){
+  for(const el of root.querySelectorAll('[data-note-color]'))if(isColor(el.dataset.noteColor))el.style.color=el.dataset.noteColor;
+ }
  function rich(b,links=true,list=false){
   const t=String(b.text??''), m=validMarks(b.marks,t.length)?b.marks:[];
+  const colors=validColors(b.colors,t.length)?b.colors:[];
+  function colored(s,e){
+   let pos=s,html='';
+   for(const [a,z,c] of colors){
+    if(z<=pos)continue;
+    if(a>=e)break;
+    const x=Math.max(pos,a),y=Math.min(e,z);
+    html+=E(t.slice(pos,x))+'<span data-note-color="'+c+'">'+E(t.slice(x,y))+'</span>';pos=y;
+   }
+   return html+E(t.slice(pos,e));
+  }
   function renderSpan(s,e){
    let pos=s, html='';
    for(const [a,z,flag] of m){
     if(z<=pos)continue;
     if(a>=e)break;
     const x=Math.max(pos,a), y=Math.min(z,e);
-    html+=E(t.slice(pos,x));
-    let v=E(t.slice(x,y));
+    html+=colored(pos,x);
+    let v=colored(x,y);
     if(flag&2)v='<u>'+v+'</u>';
     if(flag&1)v='<strong>'+v+'</strong>';
     html+=v;pos=y;
    }
-   return html+E(t.slice(pos,e));
+   return html+colored(pos,e);
   }
   function line(s,e){
    if(!links)return renderSpan(s,e);
@@ -121,5 +158,5 @@ export function articleFormat(){
   const next=link.getAttribute('href');
   if(location.hash!==next)history.pushState(null,'',next);
  }
- return {isId,isHeading,validMarks,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
+ return {isId,isHeading,validMarks,validColors,isColor,colorRange,remapColors,paint,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
 }
