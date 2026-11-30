@@ -1,0 +1,125 @@
+// Shared by the reader, authenticated preview, and article validation.
+export function articleFormat(){
+ const idPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+ const isId=id=>typeof id==='string'&&idPattern.test(id);
+ const isHeading=b=>b.type==='h2'||b.type==='h3';
+ const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+ const safeUrl=v=>{try{const u=new URL(v);return ['https:','http:'].includes(u.protocol)?u.href:''}catch{return ''}};
+ // UTF-16 offsets match textarea selectionStart/End. Bit 1 is bold, bit 2 is underline.
+ function validMarks(marks,length){
+  if(!Array.isArray(marks)||marks.length>length)return false;
+  let last=0;
+  for(const run of marks){
+   if(!Array.isArray(run)||run.length!==3)return false;
+   const [s,e,mask]=run;
+   if(!Number.isInteger(s)||!Number.isInteger(e)||s<last||e<=s||e>length||![1,2,3].includes(mask))return false;
+   last=e;
+  }
+  return true;
+ }
+ function masks(marks,length){
+  const result=new Uint8Array(length);
+  if(validMarks(marks,length))for(const [s,e,mask] of marks)result.fill(mask,s,e);
+  return result;
+ }
+ function runs(flags){
+  const out=[];
+  for(let i=0;i<flags.length;){
+   const s=i,mask=flags[i++];
+   while(i<flags.length&&flags[i]===mask)i++;
+   if(mask)out.push([s,i,mask]);
+  }
+  return out;
+ }
+ const fullyMarked=(marks,s,e,bit)=>s<e&&marks.reduce((n,[a,b,m])=>n+((m&bit)?Math.max(0,Math.min(e,b)-Math.max(s,a)):0),0)===e-s;
+ function toggle(marks,length,s,e,bit){
+  const flags=masks(marks,length), remove=fullyMarked(marks||[],s,e,bit);
+  for(let i=s;i<e;i++)flags[i]=remove?flags[i]&~bit:flags[i]|bit;
+  return runs(flags);
+ }
+ function changeText(marks,before,after,selection){
+  if(!marks?.length||before===after)return marks||[];
+  let s=0,end=before.length,stop=after.length;
+  const newEnd=selection&&after.length-(before.length-selection[1]);
+  if(selection&&newEnd>=selection[0]&&before.slice(0,selection[0])===after.slice(0,selection[0])&&before.slice(selection[1])===after.slice(newEnd)){
+   [s,end]=selection;stop=newEnd;
+  }else{
+   while(s<end&&s<stop&&before[s]===after[s])s++;
+   while(end>s&&stop>s&&before[end-1]===after[stop-1]){end--;stop--}
+  }
+  const prev=masks(marks,before.length), next=new Uint8Array(after.length);
+  next.set(prev.subarray(0,s));next.set(prev.subarray(end),stop);
+  // Insertions inside a formatted span inherit only styles present on both sides.
+  if(stop>s){let inherited=s===end?(prev[s-1]||0)&(prev[s]||0):(prev[s]||0);for(let i=s+1;i<end;i++)inherited&=prev[i];next.fill(inherited,s,stop)}
+  return runs(next);
+ }
+ function rich(b,links=true,list=false){
+  const t=String(b.text??''), m=validMarks(b.marks,t.length)?b.marks:[];
+  function renderSpan(s,e){
+   let pos=s, html='';
+   for(const [a,z,flag] of m){
+    if(z<=pos)continue;
+    if(a>=e)break;
+    const x=Math.max(pos,a), y=Math.min(z,e);
+    html+=E(t.slice(pos,x));
+    let v=E(t.slice(x,y));
+    if(flag&2)v='<u>'+v+'</u>';
+    if(flag&1)v='<strong>'+v+'</strong>';
+    html+=v;pos=y;
+   }
+   return html+E(t.slice(pos,e));
+  }
+  function line(s,e){
+   if(!links)return renderSpan(s,e);
+   let pos=s, html='';
+   for(const x of t.slice(s,e).matchAll(/\[([^\]\n]+)\]\(([^)\n]+)\)/g)){
+    const at=s+x.index, end=at+x[0].length, href=safeUrl(x[2]);
+    html+=renderSpan(pos,at)+(href?'<a href="'+E(href)+'" target="_blank" rel="noopener noreferrer">'+renderSpan(at+1,at+1+x[1].length)+'</a>':renderSpan(at,end));pos=end;
+   }
+   return html+renderSpan(pos,e);
+  }
+  if(!list)return line(0,t.length);
+  let pos=0,html='';
+  for(const row of t.split('\n')){if(row.trim())html+='<li>'+line(pos,pos+row.length)+'</li>';pos+=row.length+1}
+  return html?'<ul>'+html+'</ul>':'';
+ }
+ const headings=blocks=>blocks.filter(b=>isHeading(b)&&isId(b.id)&&b.text?.trim());
+ const anchor=id=>'heading-'+id;
+ function toc(blocks,targets,route){
+  const selected=new Set(targets), groups=[];
+  let group=null;
+  for(const b of headings(blocks)){
+   if(b.type==='h2'){group={parent:selected.has(b.id)?b:null,children:[]};groups.push(group)}
+   else if(selected.has(b.id)){if(!group){group={parent:null,children:[]};groups.push(group)}group.children.push(b)}
+  }
+  const link=b=>'<a href="'+E(route+'/'+anchor(b.id))+'" data-note-jump="'+E(anchor(b.id))+'">'+E(b.text)+'</a>';
+  const entries=groups.flatMap(({parent,children})=>parent?['<li>'+link(parent)+(children.length?'<ul>'+children.map(b=>'<li>'+link(b)+'</li>').join('')+'</ul>':'')+'</li>']:children.map(b=>'<li class="toc-sub">'+link(b)+'</li>')).join('');
+  return entries?'<nav class="note-toc" aria-label="目次"><p class="toc-title">目次</p><ul>'+entries+'</ul></nav>':'';
+ }
+ function renderBlock(b,blocks,route,figure){
+  switch(b.type){
+   case 'p':return '<p>'+rich(b)+'</p>';
+   case 'list':return rich(b,true,true);
+   case 'h2':case 'h3':return '<'+b.type+(isId(b.id)?' class="note-heading" id="'+anchor(b.id)+'" tabindex="-1"':'')+'>'+rich(b,false)+'</'+b.type+'>';
+   case 'toc':return toc(blocks,b.targets,route);
+   case 'link':{const href=safeUrl(b.href);return href?'<p><a href="'+E(href)+'" target="_blank" rel="noopener noreferrer">'+E(b.text||b.href)+'</a></p>':''}
+   default:return figure(b);
+  }
+ }
+ function jump(main,id){
+  if(!id||!/^heading-[a-f0-9-]{36}$/.test(id))return false;
+  const el=main.querySelector('#'+id);
+  if(!el)return false;
+  el.focus({preventScroll:true});el.scrollIntoView({block:'start'});
+  return true;
+ }
+ function handleJump(event,main){
+  const link=event.target.closest('[data-note-jump]');
+  if(!link||event.defaultPrevented||event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  if(!jump(main,link.dataset.noteJump))return;
+  event.preventDefault();
+  const next=link.getAttribute('href');
+  if(location.hash!==next)history.pushState(null,'',next);
+ }
+ return {isId,isHeading,validMarks,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
+}
