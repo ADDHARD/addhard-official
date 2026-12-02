@@ -240,3 +240,25 @@ test('typed step numbers in article text align without changing formatting or de
  assert.match(html,/<span class="note-step-digits">2<\/span>\.Inspector\n3\.14\n\n/);
  assert.match(html,/<span class="note-step-digits">4<\/span>\. <a href="https:\/\/example\.com/);
 });
+
+test('article save errors name the field, block, limit and next step',async()=>{
+ const c=await client(testEnvironment()),id=crypto.randomUUID(),route='articles/'+id;
+ const a=draft(id,[text()]);
+ const save=(d,action='save',revision=0)=>c.admin(route,'PUT',{action,draft:d,revision});
+ async function fails(result,reason,status=400){
+  const r=await result; assert.equal(r.status,status);assert.match((await r.json()).error,reason);
+ }
+ await fails(save({...a,title:'x'.repeat(121)}),/\u8a18\u4e8b\u30bf\u30a4\u30c8\u30eb.*120.*121/);
+ await fails(save({...a,author:'x'.repeat(51)}),/\u8457\u8005\u540d.*50.*51/);
+ await fails(save({...a,excerpt:'x'.repeat(181)},'private'),/\u6982\u8981.*180.*181/);
+ await fails(save({...a,cat:'unused'}),/\u30ab\u30c6\u30b4\u30ea/);
+ await fails(save({...a,blocks:Array.from({length:121},text)}),/\u30d6\u30ed\u30c3\u30af.*120.*121/);
+ await fails(save({...a,blocks:[text(),{...text(),text:'x'.repeat(15001)}]}),/2\u756a\u76ee.*15000.*15001/);
+ await fails(save({...a,blocks:[text(),{...text(),marks:[[0,99,1]]}]}),/2\u756a\u76ee.*\u592a\u5b57/);
+ await fails(save({...a,blocks:[text(),{...text(),type:'booth',href:'invalid'}]}),/2\u756a\u76ee.*URL/);
+ await fails(save({...a,coverId:crypto.randomUUID()},'publish'),/\u30ab\u30d0\u30fc\u753b\u50cf.*\u30a2\u30c3\u30d7\u30ed\u30fc\u30c9/);
+ await fails(save({...a,blocks:[text(),{id:crypto.randomUUID(),type:'image',mediaId:crypto.randomUUID()}]},'publish'),/2\u756a\u76ee.*\u753b\u50cf.*\u30a2\u30c3\u30d7\u30ed\u30fc\u30c9/);
+ assert.deepEqual((await (await c.admin('admin')).json()).rows,[]);
+ assert.equal((await save(a)).status,200);
+ await fails(save(a),/\u4e0a\u66f8\u304d\u3057\u307e\u305b\u3093.*\u672a\u4fdd\u5b58/,409);
+});
