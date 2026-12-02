@@ -134,12 +134,39 @@ export function articleFormat(){
   const entries=groups.flatMap(({parent,children})=>parent?['<li>'+link(parent)+(children.length?'<ul>'+children.map(b=>'<li>'+link(b)+'</li>').join('')+'</ul>':'')+'</li>']:children.map(b=>'<li class="toc-sub">'+link(b)+'</li>')).join('');
   return entries?'<nav class="note-toc" aria-label="目次"><p class="toc-title">目次</p><ul>'+entries+'</ul></nav>':'';
  }
+ function boothProduct(raw){
+  if(typeof raw!=='string'||raw.length>2000)return null;
+  try{
+   const u=new URL(raw.trim()), id=u.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?items\/([1-9]\d{0,11})\/?$/)?.[1];
+   if(u.protocol!=='https:'||u.username||u.password||u.port||!id||!(/^(?:[a-z0-9-]+\.)?booth\.pm$/).test(u.hostname))return null;
+   return {id,href:u.origin+u.pathname.replace(/\/$/,''),host:u.hostname};
+  }catch{return null}
+ }
+ function boothImage(raw,id){
+  if(typeof raw!=='string'||raw.length>1600)return '';
+  try{
+   const u=new URL(raw);
+   return u.origin==='https://booth.pximg.net'&&!u.username&&!u.password&&u.pathname.includes('/i/'+id+'/')?u.origin+u.pathname:'';
+  }catch{return ''}
+ }
+ function boothMetadata(data,id){
+  const trim=(v,n)=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,n):'';
+  return {title:trim(data?.title,180),description:trim(data?.description,180),shop:trim(data?.shop,80),image:boothImage(data?.image,id)};
+ }
+ function boothCard(b){
+  const product=boothProduct(b.href);if(!product)return '';
+  const {title,shop,description,image}=boothMetadata(b.card,product.id);
+  return '<a class="note-booth" href="'+E(product.href)+'" target="_blank" rel="noopener noreferrer"><div class="note-booth-copy"><strong>'+E(title||'BOOTH\u306e\u5546\u54c1\u3092\u898b\u308b')+'</strong>'+(description?'<small class="note-booth-desc">'+E(description)+'</small>':'')+'<small>'+E(shop?shop+' \u00b7 '+product.host:product.host)+'</small></div>'+(image?'<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+E(image)+'">':'')+'</a>';
+ }
+ const calloutTones={"dark":"濃紺","green":"緑","blue":"青","gold":"金","rose":"赤"};
  function renderBlock(b,blocks,route,figure){
   switch(b.type){
+   case 'callout':return b.text?.trim()?'<div class="note-callout" data-tone="'+(Object.hasOwn(calloutTones,b.tone)?b.tone:'dark')+'">'+rich(b)+'</div>':'';
    case 'p':return '<p>'+rich(b)+'</p>';
    case 'list':return rich(b,true,true);
    case 'h2':case 'h3':return '<'+b.type+(isId(b.id)?' class="note-heading" id="'+anchor(b.id)+'" tabindex="-1"':'')+'>'+rich(b,false)+'</'+b.type+'>';
    case 'toc':return toc(blocks,b.targets,route);
+   case 'booth':return boothCard(b);
    case 'link':{const href=safeUrl(b.href);return href?'<p><a href="'+E(href)+'" target="_blank" rel="noopener noreferrer">'+E(b.text||b.href)+'</a></p>':''}
    default:return figure(b);
   }
@@ -159,5 +186,5 @@ export function articleFormat(){
   const next=link.getAttribute('href');
   if(location.hash!==next)history.pushState(null,'',next);
  }
- return {categories,isId,isHeading,validMarks,validColors,isColor,colorRange,remapColors,paint,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
+ return {categories,boothProduct,boothMetadata,calloutTones,isId,isHeading,validMarks,validColors,isColor,colorRange,remapColors,paint,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
 }

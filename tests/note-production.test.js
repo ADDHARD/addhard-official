@@ -109,3 +109,78 @@ test('all seven NOTE categories can be saved and published without changing lega
  const feed=await response.json();
  assert.deepEqual(feed.articles.map(a=>a.cat).sort(),expected.sort());
 });
+
+test('saved NOTE articles go to trash, disappear from public and featured, and return as private drafts',async()=>{
+ const env=testEnvironment(),c=await client(env),id=crypto.randomUUID(),other=crypto.randomUUID();
+ const a=draft(id,[text()]), b=draft(other,[text()]), route='articles/'+id;
+ const rev=revision=>({revision});
+ const raw=(method,revision,origin=base)=>c.guest('/api/note/'+route,{method,body:JSON.stringify(rev(revision)),headers:{origin}});
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:a,revision:0})).status,200);
+ assert.equal((await c.admin('articles/'+other,'PUT',{action:'publish',draft:b,revision:0})).status,200);
+ assert.equal((await c.admin('featured','PUT',{id,enabled:true})).status,200);
+ a.blocks[0].text='new private edit';
+ assert.equal((await c.admin(route,'PUT',{action:'save',draft:a,revision:1})).status,200);
+ assert.equal((await raw('DELETE',2)).status,401);
+ assert.equal((await raw('DELETE',2,'https://foreign.test')).status,403);
+ assert.equal((await c.admin(route,'DELETE',rev(1))).status,409);
+ assert.equal((await (await c.guest('/api/note/public')).json()).featuredId,id);
+ const removed=await c.admin(route,'DELETE',rev(2));
+ assert.equal(removed.status,200,await removed.clone().text());
+ const {deletedAt,featuredId}=await removed.json();
+ assert.equal(featuredId,null);
+ assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles.map(x=>x.id),[other]);
+ const listed=await (await c.admin('admin')).json();
+ assert.deepEqual(listed.rows.map(x=>x.id),[other]);
+ assert.deepEqual(listed.trash,[{id,title:a.title,deletedAt}]);
+ assert.equal((await c.admin(route,'DELETE',rev(3))).status,409);
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:a,revision:3})).status,409);
+ assert.equal((await c.admin('featured','PUT',{id,enabled:true})).status,409);
+ assert.equal((await c.guest('/api/note/'+route+'/restore',{method:'POST'})).status,401);
+ const restored=await c.admin(route+'/restore','POST');
+ assert.equal(restored.status,200,await restored.clone().text());
+ const {row}=await restored.json();
+ assert.equal(row.live,null);assert.equal(row.draft.date,null);assert.equal(row.revision,3);
+ assert.equal(row.draft.blocks[0].text,'new private edit');
+ assert.deepEqual((await (await c.admin('admin')).json()).trash,[]);
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:a,revision:2})).status,409);
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:a,revision:3})).status,200);
+});
+
+test('colored callouts use approved tones and keep text styling when published',async()=>{
+ const c=await client(testEnvironment()),id=crypto.randomUUID(),route='articles/'+id;
+ const block={id:crypto.randomUUID(),type:'callout',text:'Summary\n<text>',marks:[[0,7,1]],colors:[[0,7,'#ABCDEF']]};
+ const a=draft(id,[block]);
+ assert.equal((await c.admin(route,'PUT',{action:'save',draft:{...a,blocks:[{...block,tone:'constructor'}]},revision:0})).status,400);
+ const initial=await c.admin(route,'PUT',{action:'save',draft:a,revision:0});
+ assert.equal(initial.status,200,await initial.clone().text());
+ assert.equal((await initial.json()).row.draft.blocks[0].tone,'dark');
+ block.tone='gold';
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:a,revision:1})).status,200);
+ const [shown]=(await (await c.guest('/api/note/public')).json()).articles[0].blocks;
+ assert.deepEqual(shown,{...block,colors:[[0,7,'#abcdef']]});
+});
+
+test('BOOTH card metadata uses only a fixed product endpoint and stores a renderable snapshot',async t=>{
+ const c=await client(testEnvironment()),id=crypto.randomUUID();
+ const booth='https://on-air.booth.pm/items/6957623',cdn='https://booth.pximg.net/shop/i/6957623/image.jpg';
+ const lookup=url=>'booth-card?url='+encodeURIComponent(url);
+ const mock=t.mock.method(globalThis,'fetch',async (url,options)=>{
+  assert.equal(url,'https://booth.pm/ja/items/6957623.json');
+  assert.equal(options.redirect,'manual');assert.ok(options.signal);
+  return Response.json({id:6957623,url:booth,name:'Item',description:'Line 1\nLine 2',shop:{name:'Shop'},images:[{original:cdn}]});
+ });
+ assert.equal((await c.guest('/api/note/'+lookup(booth))).status,401);
+ for(const invalid of ['https://booth.pm.evil.test/items/6957623','http://127.0.0.1/items/6957623','https://booth.pm@evil.test/items/6957623','https://booth.pm/items/6957623.json','https://booth.pm:8080/items/6957623']){
+  assert.equal((await c.admin(lookup(invalid))).status,400);
+ }
+ assert.equal(mock.mock.callCount(),0);
+ const result=await c.admin(lookup(booth+'?tracking=discarded'));assert.equal(result.status,200);
+ const {href,card}=await result.json();assert.equal(href,booth);
+ assert.deepEqual(card,{title:'Item',description:'Line 1 Line 2',shop:'Shop',image:cdn});
+ assert.equal(mock.mock.callCount(),1);
+ const b={id:crypto.randomUUID(),type:'booth',href:booth+'#fragment',card};
+ assert.equal((await c.admin('articles/'+id,'PUT',{action:'publish',draft:draft(id,[b]),revision:0})).status,200);
+ assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,[{...b,href:booth}]);
+ mock.mock.mockImplementation(async()=>new Response(null,{status:503}));
+ assert.equal((await c.admin(lookup(booth))).status,502);
+});

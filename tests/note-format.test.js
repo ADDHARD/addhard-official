@@ -46,3 +46,23 @@ test('text colors combine with emphasis, survive edits, and can be removed by se
  assert.equal(fmt.rich({text,colors:[[0,1,'not-a-color']]}),text);
  assert.ok(!fmt.validColors([[2,5,'#000000'],[4,6,'#ffffff']],6));
 });
+
+test('callout renders readable, escaped text with a safe background preset',()=>{
+ const fmt=articleFormat();
+ const b={type:'callout',text:'Line 1\n<b>X</b>',tone:'rose',marks:[[0,6,1]]};
+ const noFigure=()=>assert.fail('text blocks do not render as media');
+ assert.equal(fmt.renderBlock(b,[],'',noFigure),'<div class="note-callout" data-tone="rose"><strong>Line 1</strong>\n&lt;b&gt;X&lt;/b&gt;</div>');
+ assert.match(fmt.renderBlock({...b,tone:'" injected="'},[],'',noFigure),/data-tone="dark"/);
+ assert.equal(fmt.renderBlock({...b,text:' '},[],'',noFigure),'');
+});
+
+test('BOOTH cards escape text, constrain thumbnail origins, and fall back to a simple product link',()=>{
+ const fmt=articleFormat();
+ const b={type:'booth',href:'https://sample.booth.pm/items/123?tracking=x',card:{title:'<em>Title</em>',image:'https://booth.pximg.net.evil.test/i/123/x.png'}};
+ const out=fmt.renderBlock(b,[],'',()=>assert.fail('not a figure'));
+ assert.match(out,/href="https:\/\/sample\.booth\.pm\/items\/123"/);
+ assert.match(out,/&lt;em&gt;Title&lt;\/em&gt;/);
+ assert.doesNotMatch(out,/<img|tracking=/);
+ assert.match(fmt.renderBlock({...b,card:null},[],'',()=>''),/BOOTHの商品を見る/);
+ assert.equal(fmt.renderBlock({...b,href:'https://sample.booth.pm.evil.test/items/123'},[],'',()=>''),'');
+});
