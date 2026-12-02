@@ -9,7 +9,7 @@ for(const file of ['news.html','robots.txt','sitemap.xml','google183c793b1275e4e
 await mkdir('dist/data',{recursive:true}); await cp('data/content.json','dist/data/content.json');
 const products=analyticsProducts(data), productMap=new Map(products.map(p=>[p.id,p]));
 const tracked=(html,page)=>html.replace(/\bhref="(https:\/\/[^"<>]+)"/g,(_,url)=>{const href=trackedBoothHref(url,productMap);return 'href="'+href+'"'+(href===url?'':' data-analytics-booth="'+url+'"')}).replace('</head>', '<script src="/JS/public-analytics.js?v=1" data-page="'+page+'"></script>\n</head>');
-await writeFile('dist/data/analytics-products.json',JSON.stringify(products));
+await writeFile('dist/data/analytics-products.json',JSON.stringify(products.map(({id,url})=>({id,url}))));
 const analyticsScript=await readFile('dist/JS/public-analytics.js','utf8');
 await writeFile('dist/JS/public-analytics.js',analyticsScript.replace('/* @ANALYTICS_IDS */[]',JSON.stringify([...productMap.keys()])));
 const note=await readFile('dist/note/index.html','utf8');

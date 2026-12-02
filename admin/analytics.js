@@ -1,6 +1,7 @@
 const format=new Intl.NumberFormat('ja-JP');
 const jst=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 const timeFormat=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tokyo'});
+const productGroups=[['shapekeys','シェイプキー'],['eyeTextures','アイテク（EYE Textures）'],['tools','ツール'],['other','その他・分類不明']];
 const metrics=[['views','サイト全体のページ表示'],['notes','NOTE記事の閲覧'],['clicks','BOOTHへの遷移']];
 function el(tag,text,props={}){
  const node=document.createElement(tag);
@@ -61,12 +62,18 @@ export function createAnalytics(api,root){
     .reverse().map(key=>[key,...metrics.map(([name])=>(timeline.get(key)||zeros)[name])]);
    const rowLabel=current==='year'?'月':current==='all'?'年':'日';
    result.append(cards,table('期間の内訳',[rowLabel,'ページ表示','NOTE記事','BOOTH遷移'],dates));
+   const shop=el('section',undefined,{className:'analytics-shop'});
+   shop.append(el('h3','BOOTH遷移：商品カテゴリ別'));
    const rankings=el('div',undefined,{className:'analytics-rankings'});
-   rankings.append(
-    table('商品別 BOOTH遷移',['商品名 / BOOTH ID','遷移数'],data.products.map(p=>[p.title===p.id?'BOOTH #'+p.id:p.title+'（#'+p.id+'）',p.count])),
-    table('記事別 NOTE閲覧',['記事名','閲覧数'],data.articles.map(a=>[a.title,a.count]))
-   );
-   result.append(rankings);
+   for(const [key,name] of productGroups){
+    const entries=data.products.filter(p=>(p.category||'other')===key);
+    if(key==='other'&&!entries.length)continue;
+    const total=entries.reduce((sum,p)=>sum+p.count,0);
+    const group=table(name+' · 合計 '+format.format(total)+' 回',['商品名 / BOOTH ID','遷移数'],entries.map(p=>[p.title===p.id?'BOOTH #'+p.id:p.title+'（#'+p.id+'）',p.count]));
+    group.dataset.category=key;rankings.append(group);
+   }
+   shop.append(rankings);
+   result.append(shop,table('記事別 NOTE閲覧',['記事名','閲覧数'],data.articles.map(a=>[a.title,a.count])));
   }catch(error){
    if(ticket===sequence)status.textContent=error.status===401?'ログインが切れました。ページを開き直して、再ログインしてください。':error.message;
   }finally{if(ticket===sequence)refresh.disabled=false}

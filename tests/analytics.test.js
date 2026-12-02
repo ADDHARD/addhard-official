@@ -17,7 +17,7 @@ const prepareDb=()=>{
  return {close:()=>base.close(),prepare,batch:async changes=>{base.exec('BEGIN');try{for(const x of changes)await x.run();base.exec('COMMIT')}catch(e){base.exec('ROLLBACK');throw e}}};
 };
 test('BOOTH canonical mapping deduplicates catalog + NEWS and never accepts an arbitrary target',()=>{
- assert.deepEqual(products,[{id:'123',title:'Example',url:'https://addhard.booth.pm/items/123'}]);
+ assert.deepEqual(products,[{id:'123',title:'Example',url:'https://addhard.booth.pm/items/123',category:'shapekeys',visible:true}]);
  const map=new Map(products.map(p=>[p.id,p]));
  assert.equal(trackedBoothHref('https://booth.pm/ja/items/123',map),'/go-booth/123/');
  assert.equal(trackedBoothHref('https://booth.pm/items/999',map),'https://booth.pm/items/999');
@@ -103,4 +103,17 @@ test('day/month/year/lifetime aggregate same stored counts without losing produc
  const year=await load('year','2026-01-02');
  assert.deepEqual(year.buckets.map(x=>x.bucket),['2026-01','2026-03']);
  assert.deepEqual((await load('all','2026-01-02')).totals,{views:2,notes:0,clicks:4});
+});
+
+test('category breakdown preserves existing counts and does not duplicate NEWS entries',async t=>{
+ const db=prepareDb();t.after(db.close);await initNote(db);
+ const url=id=>'https://addhard.booth.pm/items/'+id;
+ const catalog={shapekeys:[{url:url(101),name:'shape'},{url:url(104),name:'hidden',visible:false},{url:url(106),name:'unclicked hidden',visible:false}],eyeTextures:[{url:url(102),name:'eye'}],tools:[{url:url(103),name:'tool'}],news:[{url:url(101),title:'duplicate'},{url:url(105),title:'NEWS-only'}]};
+ assert.equal(analyticsProducts(catalog).length,4);
+ for(const id of [101,101,102,103,104,105,107])await countAnalytics(db,'click',String(id));
+ const report=await analyticsReport(db,analyticsPeriod(new URL(origin+'/?period=all')),analyticsProducts(catalog,{includeHistory:true}));
+ assert.deepEqual(report.products.map(p=>[p.id,p.category,p.count]).sort(),[
+  ['101','shapekeys',2],['102','eyeTextures',1],['103','tools',1],['104','shapekeys',1],['105','other',1],['107','other',1]
+ ]);
+ assert.equal(report.totals.clicks,7);
 });
