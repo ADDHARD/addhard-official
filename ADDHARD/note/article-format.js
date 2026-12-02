@@ -124,13 +124,25 @@ export function articleFormat(){
    }
    return html+renderSpan(pos,e);
   }
-  if(!list)return line(0,t.length);
+  if(!list){
+   if(b.type!=='p'&&b.type!=='callout')return line(0,t.length);
+   let pos=0;
+   return t.split('\n').map(row=>{
+    const start=pos,end=start+row.length;
+    pos=end+1;
+    // Align manually typed step markers without changing the stored text or decimals.
+    const digits=/^([0-9]{1,4})[.\uff0e](?![0-9\uff10-\uff19.\uff0e])(?=[ \t\u3000]*\S)/.exec(row)?.[1];
+    if(!digits)return line(start,end);
+    const stop=start+digits.length;
+    return '<span class="note-step-digits">'+renderSpan(start,stop)+'</span>'+line(stop,end);
+   }).join('\n');
+  }
   const numbered=b.listStyle==='numbered';
   let pos=0,html='',number=0;
   for(const row of t.split('\n')){
    if(row.trim()){
     const content=line(pos,pos+row.length);
-    html+=numbered?'<li><span class="note-list-number" aria-hidden="true">'+(++number)+'.</span><span class="note-list-text">'+content+'</span></li>':'<li>'+content+'</li>';
+    html+=numbered?'<li><span class="note-list-number" aria-hidden="true"><span class="note-step-digits">'+(++number)+'</span><span>.</span></span><span class="note-list-text">'+content+'</span></li>':'<li>'+content+'</li>';
    }
    pos+=row.length+1;
   }

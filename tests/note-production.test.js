@@ -211,7 +211,7 @@ test('numbered lists survive draft/publication without changing legacy bullets',
  assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,[standard,numbered]);
  const {articleFormat}=await import('../ADDHARD/note/article-format.js'),fmt=articleFormat();
  assert.equal(fmt.renderBlock(standard,[],'',()=>''),'<ul><li>Old bullet</li></ul>');
- assert.equal(fmt.renderBlock(numbered,[],'',()=>''),'<ol class="note-numbered-list" role="list"><li><span class="note-list-number" aria-hidden="true">1.</span><span class="note-list-text"><strong>First</strong></span></li><li><span class="note-list-number" aria-hidden="true">2.</span><span class="note-list-text">Second</span></li><li><span class="note-list-number" aria-hidden="true">3.</span><span class="note-list-text">Third</span></li></ol>');
+ assert.equal(fmt.renderBlock(numbered,[],'',()=>''),'<ol class="note-numbered-list" role="list"><li><span class="note-list-number" aria-hidden="true"><span class="note-step-digits">1</span><span>.</span></span><span class="note-list-text"><strong>First</strong></span></li><li><span class="note-list-number" aria-hidden="true"><span class="note-step-digits">2</span><span>.</span></span><span class="note-list-text">Second</span></li><li><span class="note-list-number" aria-hidden="true"><span class="note-step-digits">3</span><span>.</span></span><span class="note-list-text">Third</span></li></ol>');
 });
 
 test('general links use the same card block without metadata requests',async t=>{
@@ -229,4 +229,14 @@ test('general links use the same card block without metadata requests',async t=>
  assert.doesNotMatch(render({...card,card:{...card.card,image:'http://example.com/img.png'}}),/<img/);
  assert.equal(render({...card,href:'https://user:pass@example.com/'}),'');
  assert.equal(request.mock.callCount(),0);
+});
+
+
+test('typed step numbers in article text align without changing formatting or decimals',async()=>{
+ const {articleFormat}=await import('../ADDHARD/note/article-format.js'),fmt=articleFormat();
+ const text='1\uff0eHierarchy\n2.Inspector\n3.14\n\n4. [Link](https://example.com)';
+ const html=fmt.renderBlock({type:'p',text,marks:[[0,5,1]]},[],'',()=> '');
+ assert.match(html,/<span class="note-step-digits"><strong>1<\/strong><\/span><strong>\uff0eHie<\/strong>rarchy/);
+ assert.match(html,/<span class="note-step-digits">2<\/span>\.Inspector\n3\.14\n\n/);
+ assert.match(html,/<span class="note-step-digits">4<\/span>\. <a href="https:\/\/example\.com/);
 });
