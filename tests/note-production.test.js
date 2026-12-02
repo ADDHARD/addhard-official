@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {handleApi} from '../lib/api.js';
-import {NOTE_PART_SIZE,readBoothOg} from '../lib/note-api.js';
+import {NOTE_PART_SIZE} from '../lib/note-api.js';
 function sqlite(){
  const base=new DatabaseSync(':memory:');
  const prepared=(sql,args=[])=>({bind:(...next)=>prepared(sql,next),first:async()=>base.prepare(sql).get(...args)??null,all:async()=>({results:base.prepare(sql).all(...args)}),run:async()=>base.prepare(sql).run(...args)});
@@ -160,36 +160,21 @@ test('colored callouts use approved tones and keep text styling when published',
  assert.deepEqual(shown,{...block,colors:[[0,7,'#abcdef']]});
 });
 
-test('BOOTH card metadata uses only a fixed product endpoint and stores a renderable snapshot',async t=>{
- const c=await client(testEnvironment()),id=crypto.randomUUID();
- const booth='https://on-air.booth.pm/items/6957623',cdn='https://booth.pximg.net/shop/i/6957623/image.jpg';
- const lookup=url=>'booth-card?url='+encodeURIComponent(url);
- const mock=t.mock.method(globalThis,'fetch',async (url,options)=>{
-  assert.equal(url,'https://on-air.booth.pm/items/6957623.json');
-  assert.equal(options.redirect,'manual');assert.ok(options.signal);
-  return Response.json({id:6957623,url:booth,name:'Item',description:'Line 1\nLine 2',shop:{name:'Shop'},images:[{original:cdn}]});
- });
- assert.equal((await c.guest('/api/note/'+lookup(booth))).status,401);
- for(const invalid of ['https://booth.pm.evil.test/items/6957623','http://127.0.0.1/items/6957623','https://booth.pm@evil.test/items/6957623','https://booth.pm/items/6957623.json','https://booth.pm:8080/items/6957623']){
-  assert.equal((await c.admin(lookup(invalid))).status,400);
- }
+test('manually entered BOOTH cards persist without an external lookup',async t=>{
+ const c=await client(testEnvironment()),id=crypto.randomUUID(),route='articles/'+id;
+ const href='https://on-air.booth.pm/items/6957623',image='https://booth.pximg.net/shop/i/6957623/image.jpg';
+ const mock=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected outbound request')});
+ const b={id:crypto.randomUUID(),type:'booth',href:href+'#fragment',card:{title:'Manual item',description:'Line 1\nLine 2',shop:'Shop',image}};
+ const a=draft(id,[b]);
+ const saved=await c.admin(route,'PUT',{action:'save',draft:a,revision:0});
+ assert.equal(saved.status,200);
+ const {row}=await saved.json();
+ const expected={...b,href,card:{...b.card,description:'Line 1 Line 2'}};
+ assert.deepEqual(row.draft.blocks,[expected]);
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:row.draft,revision:row.revision})).status,200);
+ assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,[expected]);
+ assert.equal((await c.admin('booth-card?url='+encodeURIComponent(href))).status,404);
  assert.equal(mock.mock.callCount(),0);
- const result=await c.admin(lookup(booth+'?tracking=discarded'));assert.equal(result.status,200);
- const {href,card}=await result.json();assert.equal(href,booth);
- assert.deepEqual(card,{title:'Item',description:'Line 1 Line 2',shop:'Shop',image:cdn});
- assert.equal(mock.mock.callCount(),1);
- const b={id:crypto.randomUUID(),type:'booth',href:booth+'#fragment',card};
- assert.equal((await c.admin('articles/'+id,'PUT',{action:'publish',draft:draft(id,[b]),revision:0})).status,200);
- assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,[{...b,href:booth}]);
- mock.mock.mockImplementation(async (url)=>url==='https://on-air.booth.pm/items/6957623.json'?new Response(null,{status:404}):Response.json({id:6957623,name:'Fallback',url:booth}));
- assert.equal((await (await c.admin(lookup(booth))).json()).card.title,'Fallback');
- assert.equal(mock.mock.calls.at(-1).arguments[0],'https://booth.pm/ja/items/6957623.json');
- const start=mock.mock.callCount();
- mock.mock.mockImplementation(async()=>new Response(null,{status:403}));
- assert.equal((await c.admin(lookup(booth))).status,502);
- assert.equal(mock.mock.callCount(),start+1);
- mock.mock.mockImplementation(async()=>new Response(null,{status:503}));
- assert.equal((await c.admin(lookup(booth))).status,502);
 });
 
 test('NOTE dividers survive draft and publishing in order but do not count as content by themselves',async()=>{
@@ -213,36 +198,4 @@ test('custom callout backgrounds are validated and preserved alongside legacy to
  assert.equal((await c.admin(route,'PUT',{action:'publish',draft:a,revision:0})).status,200);
  const [saved]=(await (await c.guest('/api/note/public')).json()).articles[0].blocks;
  assert.deepEqual(saved,{...block,background:'#ffeabb'});
-});
-
-test('verified BOOTH snapshot is used only for the reported product on hosting 403',async t=>{
- const c=await client(testEnvironment());
- const url='https://maisondarc.booth.pm/items/5572679';
- const route=u=>'booth-card?url='+encodeURIComponent(u);
- const upstream=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:403}));
- assert.equal((await c.guest('/api/note/'+route(url))).status,401);
- assert.equal(upstream.mock.callCount(),0);
- const res=await c.admin(route(url+'?utm_source=test'));
- assert.equal(res.status,200);
- const body=await res.json();assert.equal(body.href,url);
- assert.match(body.card.title,/MA1 & HOODIE SET/);
- assert.ok(body.card.image.includes('/i/5572679/'));
- assert.equal((await c.admin(route('https://another.booth.pm/items/5572679'))).status,502);
- assert.equal((await c.admin(route('https://maisondarc.booth.pm/items/5572680'))).status,502);
- upstream.mock.mockImplementation(async()=>new Response(null,{status:401}));
- assert.equal((await c.admin(route(url))).status,502);
- upstream.mock.mockImplementation(async()=>Response.json({id:5572679,is_placeholder:true,name:'Unlisted'}));
- assert.equal((await c.admin(route(url))).status,502);
-});
-
-test('BOOTH public sharing tags map to a validated preview card',()=>{
- const product={id:'6774193',host:'booth.pm'};
- const image='https://booth.pximg.net/c/620x620/shop/i/6774193/cover.jpg';
- const meta={'og:type':'product','og:url':'https://booth.pm/ja/items/6774193','og:title':'Name &amp; Test - Shop - BOOTH','og:description':'Short description','og:image':image,robots:'max-image-preview:large'};
- const found=readBoothOg(meta,product);
- assert.deepEqual(found,{href:meta['og:url'],card:{title:'Name & Test',shop:'Shop',description:'Short description',image}});
- assert.equal(readBoothOg({...meta,robots:'noindex'},product),null);
- assert.equal(readBoothOg({...meta,rating:'adult'},product),null);
- assert.equal(readBoothOg({...meta,'og:url':'https://booth.pm/ja/items/3'},product),null);
- assert.equal(readBoothOg({...meta,'og:image':'https://elsewhere.test/i/6774193/cover.jpg'},product),null);
 });
