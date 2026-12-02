@@ -214,3 +214,23 @@ test('custom callout backgrounds are validated and preserved alongside legacy to
  const [saved]=(await (await c.guest('/api/note/public')).json()).articles[0].blocks;
  assert.deepEqual(saved,{...block,background:'#ffeabb'});
 });
+
+test('verified BOOTH snapshot is used only for the reported product on hosting 403',async t=>{
+ const c=await client(testEnvironment());
+ const url='https://maisondarc.booth.pm/items/5572679';
+ const route=u=>'booth-card?url='+encodeURIComponent(u);
+ const upstream=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:403}));
+ assert.equal((await c.guest('/api/note/'+route(url))).status,401);
+ assert.equal(upstream.mock.callCount(),0);
+ const res=await c.admin(route(url+'?utm_source=test'));
+ assert.equal(res.status,200);
+ const body=await res.json();assert.equal(body.href,url);
+ assert.match(body.card.title,/MA1 & HOODIE SET/);
+ assert.ok(body.card.image.includes('/i/5572679/'));
+ assert.equal((await c.admin(route('https://another.booth.pm/items/5572679'))).status,502);
+ assert.equal((await c.admin(route('https://maisondarc.booth.pm/items/5572680'))).status,502);
+ upstream.mock.mockImplementation(async()=>new Response(null,{status:401}));
+ assert.equal((await c.admin(route(url))).status,502);
+ upstream.mock.mockImplementation(async()=>Response.json({id:5572679,is_placeholder:true,name:'Unlisted'}));
+ assert.equal((await c.admin(route(url))).status,502);
+});
