@@ -127,7 +127,8 @@ export function articleFormat(){
   if(!list)return line(0,t.length);
   let pos=0,html='';
   for(const row of t.split('\n')){if(row.trim())html+='<li>'+line(pos,pos+row.length)+'</li>';pos+=row.length+1}
-  return html?'<ul>'+html+'</ul>':'';
+  const tag=b.listStyle==='numbered'?'ol':'ul';
+  return html?'<'+tag+'>'+html+'</'+tag+'>':'';
  }
  const headings=blocks=>blocks.filter(b=>isHeading(b)&&isId(b.id)&&b.text?.trim());
  const anchor=id=>'heading-'+id;

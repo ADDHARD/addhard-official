@@ -199,3 +199,17 @@ test('custom callout backgrounds are validated and preserved alongside legacy to
  const [saved]=(await (await c.guest('/api/note/public')).json()).articles[0].blocks;
  assert.deepEqual(saved,{...block,background:'#ffeabb'});
 });
+
+test('numbered lists survive draft/publication without changing legacy bullets',async()=>{
+ const c=await client(testEnvironment()),id=crypto.randomUUID(),route='articles/'+id;
+ const standard={id:crypto.randomUUID(),type:'list',text:'Old bullet'};
+ const numbered={id:crypto.randomUUID(),type:'list',text:'First\n\nSecond\nThird',listStyle:'numbered',marks:[[0,5,1]]};
+ const saved=await c.admin(route,'PUT',{action:'save',draft:draft(id,[standard,numbered]),revision:0});
+ assert.equal(saved.status,200);const {row}=await saved.json();
+ assert.deepEqual(row.draft.blocks,[standard,numbered]);
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:row.draft,revision:row.revision})).status,200);
+ assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,[standard,numbered]);
+ const {articleFormat}=await import('../ADDHARD/note/article-format.js'),fmt=articleFormat();
+ assert.equal(fmt.renderBlock(standard,[],'',()=>''),'<ul><li>Old bullet</li></ul>');
+ assert.equal(fmt.renderBlock(numbered,[],'',()=>''),'<ol><li><strong>First</strong></li><li>Second</li><li>Third</li></ol>');
+});
