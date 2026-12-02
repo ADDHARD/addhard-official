@@ -1,3 +1,4 @@
+import {seriesFor} from '../admin/analytics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -116,4 +117,32 @@ test('category breakdown preserves existing counts and does not duplicate NEWS e
   ['101','shapekeys',2],['102','eyeTextures',1],['103','tools',1],['104','shapekeys',1],['105','other',1],['107','other',1]
  ]);
  assert.equal(report.totals.clicks,7);
+});
+
+test('hourly JST collections preserve legacy daily counts and use current product categories',async t=>{
+ const db=prepareDb();t.after(db.close);await initNote(db);
+ const article=JSON.stringify({title:'Fixture'});
+ await db.prepare("INSERT INTO note_articles VALUES (?,?,?,NULL,'',1)").bind(ID,article,article).run();
+ await db.prepare("INSERT INTO note_articles VALUES (?,?,?,NULL,'',1)").bind(hiddenId,article,null).run();
+ const first=new Date('2026-12-10T14:59:00Z'), next=new Date('2026-12-10T15:05:00Z');
+ await countAnalytics(db,'click','123','2026-12-10');
+ await countAnalytics(db,'click','123',first);await countAnalytics(db,'click','124',first);
+ await countAnalytics(db,'click','900',first);await countAnalytics(db,'note',ID,first);
+ await countAnalytics(db,'note',hiddenId,first);await countAnalytics(db,'note',ID,next);
+ const allProducts=[...products,{id:'124',title:'Eye',category:'eyeTextures'}];
+ const load=(mode,date)=>analyticsReport(db,analyticsPeriod(new URL(origin+'/?period='+mode+'&date='+date),next),allProducts);
+ const old=await load('day','2026-12-10'), nextDay=await load('day','2026-12-11');
+ assert.equal(old.totals.clicks,4);
+ assert.deepEqual(old.hourly,[{bucket:'2026-12-10T23',views:1,notes:1,clicks:3,categories:{shapekeys:1,eyeTextures:1,tools:0,other:1}}]);
+ assert.equal(nextDay.hourly[0].bucket,'2026-12-11T00');assert.equal(nextDay.hourly[0].notes,1);
+ assert.equal((await load('month','2026-12-11')).buckets[0].categories.shapekeys,2);
+ assert.equal((await load('year','2026-12-11')).buckets[0].notes,2);
+});
+test('chart yields 24 hourly slots, distinguishes unknown from zero, and respects short months',()=>{
+ const chart={query:{mode:'day',value:'2026-12-10',today:'2026-12-10'},startDay:'2026-12-10',hourlyStart:'2026-12-10T02',currentHour:'2026-12-10T16',hourly:[{bucket:'2026-12-10T02',notes:7,categories:{tools:2}}],buckets:[]};
+ const points=seriesFor(chart,'note');assert.equal(points.length,24);
+ assert.deepEqual([points[0].value,points[2].value,points[3].value,points[17].value],[null,7,0,null]);
+ assert.equal(seriesFor(chart,'tools')[2].value,2);
+ const forFebruary=(year)=>seriesFor({...chart,startDay:year+'-02-01',query:{mode:'month',value:year+'-02-15',today:year+'-02-28'}},'note');
+ assert.deepEqual([forFebruary('2026').length,forFebruary('2028').length],[28,29]);
 });

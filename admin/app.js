@@ -1,4 +1,4 @@
-import {createAnalytics} from "./analytics.js?v=2";
+import {createAnalytics} from "./analytics.js?v=3";
 const $ = selector => document.querySelector(selector);
 const sections = {
   news: {title:'NEWS', list:'お知らせ', edit:'お知らせを編集'},
