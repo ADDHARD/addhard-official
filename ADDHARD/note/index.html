@@ -214,6 +214,8 @@ function render(){
  const selected=match?published().find(a=>a.id===match[1]):null;
  main.innerHTML=match?reader(selected):home();
  fmt.paint(main);
+ window.AddhardAnalytics?.linkify(main);
+ if(remoteNotes)window.AddhardAnalytics?.view(selected&&!selected.sample?'note:'+selected.id:match?'':'page:note');
  renderedArticle=selected?.id??null;
  document.title=(selected?.title||'記事一覧')+'｜ADDHARD NOTE';
  const showMedia=(el,src)=>{el.src=src;if(el.parentElement.hasAttribute('data-original'))el.parentElement.disabled=false};

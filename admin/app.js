@@ -1,3 +1,4 @@
+import {createAnalytics} from "./analytics.js";
 const $ = selector => document.querySelector(selector);
 const sections = {
   news: {title:'NEWS', list:'お知らせ', edit:'お知らせを編集'},
@@ -247,6 +248,10 @@ function render() {
     button.classList.toggle('active',active);
     button.setAttribute('aria-pressed',String(active));
   }
+  const analytics=tab==='analytics';
+  $('#content-panel').hidden=analytics;
+  $('#analytics-panel').hidden=!analytics;
+  if(analytics){void loadAnalytics();return}
   $('#section-title').textContent=sections[tab].title;
   $('#list-title').textContent=`${sections[tab].list}一覧（${content[tab].length}件）`;
   $('#add').textContent=tab==='team'?'＋ 制作実績':'＋ 追加';
@@ -289,7 +294,10 @@ function render() {
   };
   form.append(remove);
 }
+const loadAnalytics=createAnalytics(api,$('#analytics-panel'));
+$('#analytics-logout').onclick=()=>$('#logout').click();
 function showContent(data) {
+  $('[data-tab=analytics]').hidden=false;
   content=data.content; revision=data.revision; canPublish=data.canPublish; dirty=false;
   $('#login').hidden=true; $('#workspace').hidden=false;
   render(); state();
