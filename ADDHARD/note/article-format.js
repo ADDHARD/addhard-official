@@ -125,10 +125,16 @@ export function articleFormat(){
    return html+renderSpan(pos,e);
   }
   if(!list)return line(0,t.length);
-  let pos=0,html='';
-  for(const row of t.split('\n')){if(row.trim())html+='<li>'+line(pos,pos+row.length)+'</li>';pos+=row.length+1}
-  const tag=b.listStyle==='numbered'?'ol':'ul';
-  return html?'<'+tag+'>'+html+'</'+tag+'>':'';
+  const numbered=b.listStyle==='numbered';
+  let pos=0,html='',number=0;
+  for(const row of t.split('\n')){
+   if(row.trim()){
+    const content=line(pos,pos+row.length);
+    html+=numbered?'<li><span class="note-list-number" aria-hidden="true">'+(++number)+'.</span><span class="note-list-text">'+content+'</span></li>':'<li>'+content+'</li>';
+   }
+   pos+=row.length+1;
+  }
+  return html?(numbered?'<ol class="note-numbered-list" role="list">'+html+'</ol>':'<ul>'+html+'</ul>'):'';
  }
  const headings=blocks=>blocks.filter(b=>isHeading(b)&&isId(b.id)&&b.text?.trim());
  const anchor=id=>'heading-'+id;

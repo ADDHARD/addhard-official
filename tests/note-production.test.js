@@ -211,7 +211,7 @@ test('numbered lists survive draft/publication without changing legacy bullets',
  assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,[standard,numbered]);
  const {articleFormat}=await import('../ADDHARD/note/article-format.js'),fmt=articleFormat();
  assert.equal(fmt.renderBlock(standard,[],'',()=>''),'<ul><li>Old bullet</li></ul>');
- assert.equal(fmt.renderBlock(numbered,[],'',()=>''),'<ol><li><strong>First</strong></li><li>Second</li><li>Third</li></ol>');
+ assert.equal(fmt.renderBlock(numbered,[],'',()=>''),'<ol class="note-numbered-list" role="list"><li><span class="note-list-number" aria-hidden="true">1.</span><span class="note-list-text"><strong>First</strong></span></li><li><span class="note-list-number" aria-hidden="true">2.</span><span class="note-list-text">Second</span></li><li><span class="note-list-number" aria-hidden="true">3.</span><span class="note-list-text">Third</span></li></ol>');
 });
 
 test('general links use the same card block without metadata requests',async t=>{
