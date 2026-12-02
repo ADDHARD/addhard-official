@@ -213,3 +213,20 @@ test('numbered lists survive draft/publication without changing legacy bullets',
  assert.equal(fmt.renderBlock(standard,[],'',()=>''),'<ul><li>Old bullet</li></ul>');
  assert.equal(fmt.renderBlock(numbered,[],'',()=>''),'<ol><li><strong>First</strong></li><li>Second</li><li>Third</li></ol>');
 });
+
+test('general links use the same card block without metadata requests',async t=>{
+ const c=await client(testEnvironment()),id=crypto.randomUUID(),route='articles/'+id;
+ const href='https://cpetry.github.io/NormalMap-Online/?mode=example#demo',image='https://example.com/cover.png';
+ const request=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected metadata fetch')});
+ const card={id:crypto.randomUUID(),type:'booth',href,card:{title:'NormalMap-Online',description:'Normal map tool',shop:'',image}};
+ const saved=await c.admin(route,'PUT',{action:'publish',draft:draft(id,[card]),revision:0});
+ assert.equal(saved.status,200);
+ assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,[card]);
+ const {articleFormat}=await import('../ADDHARD/note/article-format.js'),fmt=articleFormat();
+ const render=b=>fmt.renderBlock(b,[],'',()=> '');
+ assert.match(render(card),/NormalMap-Online<\/strong>/);
+ assert.match(render({...card,card:null}),/cpetry\.github\.io<\/strong>/);
+ assert.doesNotMatch(render({...card,card:{...card.card,image:'http://example.com/img.png'}}),/<img/);
+ assert.equal(render({...card,href:'https://user:pass@example.com/'}),'');
+ assert.equal(request.mock.callCount(),0);
+});

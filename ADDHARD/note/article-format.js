@@ -162,10 +162,23 @@ export function articleFormat(){
   const trim=(v,n)=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,n):'';
   return {title:trim(data?.title,180),description:trim(data?.description,180),shop:trim(data?.shop,80),image:boothImage(data?.image,id)};
  }
+ function cardUrl(raw,max,httpsOnly=false){
+  if(typeof raw!=='string'||raw.trim().length>max)return null;
+  try{const u=new URL(raw.trim());return (u.protocol==='https:'||!httpsOnly&&u.protocol==='http:')&&!u.username&&!u.password?u:null}catch{return null}
+ }
+ function linkCardTarget(raw){
+  const product=boothProduct(raw);if(product)return product;
+  const u=cardUrl(raw,2000);return u?{href:u.href,host:u.host}:null;
+ }
+ function linkCardMetadata(data,target){
+  const result=boothMetadata(data,target.id);
+  if(!target.id)result.image=cardUrl(data?.image,1600,true)?.href||'';
+  return result;
+ }
  function boothCard(b){
-  const product=boothProduct(b.href);if(!product)return '';
-  const {title,shop,description,image}=boothMetadata(b.card,product.id);
-  return '<a class="note-booth" href="'+E(product.href)+'" target="_blank" rel="noopener noreferrer"><div class="note-booth-copy"><strong>'+E(title||'BOOTH\u306e\u5546\u54c1\u3092\u898b\u308b')+'</strong>'+(description?'<small class="note-booth-desc">'+E(description)+'</small>':'')+'<small>'+E(shop?shop+' \u00b7 '+product.host:product.host)+'</small></div>'+(image?'<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+E(image)+'">':'')+'</a>';
+  const product=linkCardTarget(b.href);if(!product)return '';
+  const {title,shop,description,image}=linkCardMetadata(b.card,product);
+  return '<a class="note-booth" href="'+E(product.href)+'" target="_blank" rel="noopener noreferrer"><div class="note-booth-copy"><strong>'+E(title||(product.id?'BOOTH\u306e\u5546\u54c1\u3092\u898b\u308b':product.host))+'</strong>'+(description?'<small class="note-booth-desc">'+E(description)+'</small>':'')+'<small>'+E(shop?shop+' \u00b7 '+product.host:product.host)+'</small></div>'+(image?'<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+E(image)+'">':'')+'</a>';
  }
  const calloutTones={dark:'#0b171e',green:'#15372e',blue:'#1c3152',gold:'#42351a',rose:'#48262f'};
  const calloutColor=b=>isColor(b.background)?b.background.toLowerCase():Object.hasOwn(calloutTones,b.tone)?calloutTones[b.tone]:calloutTones.dark;
@@ -197,5 +210,5 @@ export function articleFormat(){
   const next=link.getAttribute('href');
   if(location.hash!==next)history.pushState(null,'',next);
  }
- return {categories,boothProduct,boothMetadata,calloutTones,calloutColor,readableInk,isId,isHeading,validMarks,validColors,isColor,colorRange,remapColors,paint,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
+ return {categories,boothProduct,boothMetadata,linkCardTarget,linkCardMetadata,calloutTones,calloutColor,readableInk,isId,isHeading,validMarks,validColors,isColor,colorRange,remapColors,paint,fullyMarked,toggle,changeText,rich,headings,renderBlock,jump,handleJump};
 }

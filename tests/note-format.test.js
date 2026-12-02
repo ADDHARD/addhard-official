@@ -64,7 +64,7 @@ test('BOOTH cards escape text, constrain thumbnail origins, and fall back to a s
  assert.match(out,/&lt;em&gt;Title&lt;\/em&gt;/);
  assert.doesNotMatch(out,/<img|tracking=/);
  assert.match(fmt.renderBlock({...b,card:null},[],'',()=>''),/BOOTHの商品を見る/);
- assert.equal(fmt.renderBlock({...b,href:'https://sample.booth.pm.evil.test/items/123'},[],'',()=>''),'');
+ assert.equal(fmt.renderBlock({...b,href:'javascript:alert(1)'},[],'',()=>''),'');
 });
 
 test('divider renders a semantic horizontal rule without user-defined markup',()=>{
