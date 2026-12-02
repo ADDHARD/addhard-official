@@ -196,3 +196,14 @@ test('NOTE dividers survive draft and publishing in order but do not count as co
  assert.equal((await c.admin(route,'PUT',{action:'publish',draft:{...a,blocks},revision:1})).status,200);
  assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,blocks);
 });
+
+test('custom callout backgrounds are validated and preserved alongside legacy tones',async()=>{
+ const c=await client(testEnvironment()),id=crypto.randomUUID(),route='articles/'+id;
+ const block={id:crypto.randomUUID(),type:'callout',text:'Example',tone:'rose',background:'#FFEABB'};
+ const a=draft(id,[block]);
+ const invalid={...a,blocks:[{...block,background:'red; color:blue'}]};
+ assert.equal((await c.admin(route,'PUT',{action:'save',draft:invalid,revision:0})).status,400);
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:a,revision:0})).status,200);
+ const [saved]=(await (await c.guest('/api/note/public')).json()).articles[0].blocks;
+ assert.deepEqual(saved,{...block,background:'#ffeabb'});
+});

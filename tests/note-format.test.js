@@ -71,3 +71,13 @@ test('divider renders a semantic horizontal rule without user-defined markup',()
  const fmt=articleFormat();
  assert.equal(fmt.renderBlock({type:'divider',text:'ignored'},[],'',()=>assert.fail('not a figure')),'<hr class="note-divider">');
 });
+
+test('callout colors preserve legacy presets, accept HEX and keep default text readable',()=>{
+ const fmt=articleFormat(), b={type:'callout',text:'Example',tone:'rose'};
+ assert.equal(fmt.calloutColor(b),'#48262f');
+ assert.equal(fmt.calloutColor({...b,background:'#FFEABB'}),'#ffeabb');
+ assert.match(fmt.renderBlock({...b,background:'#FFEABB'},[],'',()=>''),/data-note-background="#ffeabb"/);
+ assert.doesNotMatch(fmt.renderBlock({...b,background:'red; color:blue'},[],'',()=>''),/data-note-background/);
+ assert.equal(fmt.readableInk('#ffffff'),'#000000');
+ assert.equal(fmt.readableInk('#0b171e'),'#ffffff');
+});
