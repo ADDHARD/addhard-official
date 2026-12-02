@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {handleApi} from '../lib/api.js';
-import {NOTE_PART_SIZE} from '../lib/note-api.js';
+import {NOTE_PART_SIZE,readBoothOg} from '../lib/note-api.js';
 function sqlite(){
  const base=new DatabaseSync(':memory:');
  const prepared=(sql,args=[])=>({bind:(...next)=>prepared(sql,next),first:async()=>base.prepare(sql).get(...args)??null,all:async()=>({results:base.prepare(sql).all(...args)}),run:async()=>base.prepare(sql).run(...args)});
@@ -233,4 +233,16 @@ test('verified BOOTH snapshot is used only for the reported product on hosting 4
  assert.equal((await c.admin(route(url))).status,502);
  upstream.mock.mockImplementation(async()=>Response.json({id:5572679,is_placeholder:true,name:'Unlisted'}));
  assert.equal((await c.admin(route(url))).status,502);
+});
+
+test('BOOTH public sharing tags map to a validated preview card',()=>{
+ const product={id:'6774193',host:'booth.pm'};
+ const image='https://booth.pximg.net/c/620x620/shop/i/6774193/cover.jpg';
+ const meta={'og:type':'product','og:url':'https://booth.pm/ja/items/6774193','og:title':'Name &amp; Test - Shop - BOOTH','og:description':'Short description','og:image':image,robots:'max-image-preview:large'};
+ const found=readBoothOg(meta,product);
+ assert.deepEqual(found,{href:meta['og:url'],card:{title:'Name & Test',shop:'Shop',description:'Short description',image}});
+ assert.equal(readBoothOg({...meta,robots:'noindex'},product),null);
+ assert.equal(readBoothOg({...meta,rating:'adult'},product),null);
+ assert.equal(readBoothOg({...meta,'og:url':'https://booth.pm/ja/items/3'},product),null);
+ assert.equal(readBoothOg({...meta,'og:image':'https://elsewhere.test/i/6774193/cover.jpg'},product),null);
 });
