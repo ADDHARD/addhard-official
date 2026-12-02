@@ -165,7 +165,7 @@ test('BOOTH card metadata uses only a fixed product endpoint and stores a render
  const booth='https://on-air.booth.pm/items/6957623',cdn='https://booth.pximg.net/shop/i/6957623/image.jpg';
  const lookup=url=>'booth-card?url='+encodeURIComponent(url);
  const mock=t.mock.method(globalThis,'fetch',async (url,options)=>{
-  assert.equal(url,'https://booth.pm/ja/items/6957623.json');
+  assert.equal(url,'https://on-air.booth.pm/items/6957623.json');
   assert.equal(options.redirect,'manual');assert.ok(options.signal);
   return Response.json({id:6957623,url:booth,name:'Item',description:'Line 1\nLine 2',shop:{name:'Shop'},images:[{original:cdn}]});
  });
@@ -181,6 +181,13 @@ test('BOOTH card metadata uses only a fixed product endpoint and stores a render
  const b={id:crypto.randomUUID(),type:'booth',href:booth+'#fragment',card};
  assert.equal((await c.admin('articles/'+id,'PUT',{action:'publish',draft:draft(id,[b]),revision:0})).status,200);
  assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,[{...b,href:booth}]);
+ mock.mock.mockImplementation(async (url)=>url==='https://on-air.booth.pm/items/6957623.json'?new Response(null,{status:404}):Response.json({id:6957623,name:'Fallback',url:booth}));
+ assert.equal((await (await c.admin(lookup(booth))).json()).card.title,'Fallback');
+ assert.equal(mock.mock.calls.at(-1).arguments[0],'https://booth.pm/ja/items/6957623.json');
+ const start=mock.mock.callCount();
+ mock.mock.mockImplementation(async()=>new Response(null,{status:403}));
+ assert.equal((await c.admin(lookup(booth))).status,502);
+ assert.equal(mock.mock.callCount(),start+1);
  mock.mock.mockImplementation(async()=>new Response(null,{status:503}));
  assert.equal((await c.admin(lookup(booth))).status,502);
 });
