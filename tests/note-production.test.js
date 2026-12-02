@@ -184,3 +184,15 @@ test('BOOTH card metadata uses only a fixed product endpoint and stores a render
  mock.mock.mockImplementation(async()=>new Response(null,{status:503}));
  assert.equal((await c.admin(lookup(booth))).status,502);
 });
+
+test('NOTE dividers survive draft and publishing in order but do not count as content by themselves',async()=>{
+ const c=await client(testEnvironment()),id=crypto.randomUUID(),route='articles/'+id;
+ const line={id:crypto.randomUUID(),type:'divider'};
+ const a=draft(id,[{...line,text:'ignored'}]);
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:a,revision:0})).status,400);
+ const blocks=[text(),line,text()];
+ const saved=await c.admin(route,'PUT',{action:'save',draft:{...a,blocks:[blocks[0],{...line,text:'ignored'},blocks[2]]},revision:0});
+ assert.equal(saved.status,200);assert.deepEqual((await saved.json()).row.draft.blocks,blocks);
+ assert.equal((await c.admin(route,'PUT',{action:'publish',draft:{...a,blocks},revision:1})).status,200);
+ assert.deepEqual((await (await c.guest('/api/note/public')).json()).articles[0].blocks,blocks);
+});

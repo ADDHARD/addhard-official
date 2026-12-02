@@ -161,6 +161,7 @@ export function articleFormat(){
  const calloutTones={"dark":"濃紺","green":"緑","blue":"青","gold":"金","rose":"赤"};
  function renderBlock(b,blocks,route,figure){
   switch(b.type){
+   case 'divider':return '<hr class="note-divider">';
    case 'callout':return b.text?.trim()?'<div class="note-callout" data-tone="'+(Object.hasOwn(calloutTones,b.tone)?b.tone:'dark')+'">'+rich(b)+'</div>':'';
    case 'p':return '<p>'+rich(b)+'</p>';
    case 'list':return rich(b,true,true);
