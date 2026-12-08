@@ -119,6 +119,16 @@
   ],
   "shapekeys": [
     {
+      "id": "d5fcfbd0-b5fb-45e9-871a-4f339d55a270",
+      "name": "Alué",
+      "label": "SHAPEKEY",
+      "description": "",
+      "url": "https://booth.pm/ja/items/9210164",
+      "image": "https://booth.pximg.net/f313133c-b9b8-4ba8-ab01-5762d38d9371/i/9210164/f3937f60-7a3b-4f01-af3f-cb6bae0f0d0c_base_resized.jpg",
+      "alt": "アルエ追加シェイプキー",
+      "visible": true
+    },
+    {
       "id": "5852338b-79db-4a11-91d7-c0d0398ea720",
       "name": "Vlau",
       "label": "SHAPEKEY",
